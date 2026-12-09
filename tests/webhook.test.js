@@ -9,6 +9,8 @@ function sign(body) {
   return createHash('sha512').update(input).digest('hex');
 }
 
+const keys = { serverKey: KEY };
+
 describe('handleMidtransWebhook', () => {
   it('processes verified duplicate notifications idempotently', async () => {
     const notification = {
@@ -25,13 +27,14 @@ describe('handleMidtransWebhook', () => {
       transaction_status: 'settlement',
     });
 
-    const r1 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
-    const r2 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r1 = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
+    const r2 = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
 
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
     expect(r1.normalized_status).toBe('paid');
     expect(r2.normalized_status).toBe('paid');
+    expect(r1.signature_matched_key).toBe('server_key');
     expect(fetchVerifiedStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -45,7 +48,7 @@ describe('handleMidtransWebhook', () => {
 
     const fetchVerifiedStatus = vi.fn().mockRejectedValue(new Error('network'));
 
-    const r = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(401);
   });
@@ -54,7 +57,7 @@ describe('handleMidtransWebhook', () => {
     const notification = { order_id: 'o-3', status_code: '201', gross_amount: '5000.00' };
     const fetchVerifiedStatus = vi.fn();
 
-    const r = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(401);
     expect(fetchVerifiedStatus).not.toHaveBeenCalled();
@@ -72,7 +75,7 @@ describe('handleMidtransWebhook', () => {
       transaction_status: 'settlement',
     });
 
-    const r = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
     expect(r.ok).toBe(false);
     expect(r.status).toBe(401);
     expect(fetchVerifiedStatus).not.toHaveBeenCalled();
@@ -90,8 +93,8 @@ describe('handleMidtransWebhook', () => {
       transaction_status: 'settlement',
     });
 
-    const r1 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
-    const r2 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r1 = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
+    const r2 = await handleMidtransWebhook(notification, keys, fetchVerifiedStatus);
     expect(r1.duplicate).toBe(false);
     expect(r2.duplicate).toBe(true);
     expect(r2.ok).toBe(true);

@@ -11,7 +11,7 @@ export default async function handler(req, res) {
 
   try {
     assertSandboxOnly();
-    const { serverKey } = getMidtransConfig();
+    const { serverKey, signatureKey } = getMidtransConfig();
     const body = await readJsonBody(req);
 
     const core = createCoreApi();
@@ -19,8 +19,10 @@ export default async function handler(req, res) {
 
     // The SDK's notification() looks up by transaction_id; fall back to order_id
     // (Midtrans' Get Status accepts either) when it is absent.
-    const result = await handleMidtransWebhook(body, serverKey, (notification) =>
-      transaction.status(notification.transaction_id || notification.order_id),
+    const result = await handleMidtransWebhook(
+      body,
+      { serverKey, signatureKey },
+      (notification) => transaction.status(notification.transaction_id || notification.order_id),
     );
 
     console.log(
@@ -31,6 +33,7 @@ export default async function handler(req, res) {
         http_status: result.status,
         transaction_status: result.transaction_status,
         duplicate: result.duplicate,
+        signature_matched_key: result.signature_matched_key ?? null,
       }),
     );
 

@@ -23,18 +23,26 @@ A polished **sandbox-only** playground for testing Indonesian **QRIS** payments 
 ```bash
 npm install
 cp .env.example .env
-# Fill MIDTRANS_SERVER_KEY and MIDTRANS_CLIENT_KEY from Midtrans Dashboard → Sandbox
+# Fill keys from Midtrans Dashboard → Settings → Access Keys (Sandbox)
 ```
 
-**Required environment variables** (see `.env.example`):
+**Environment variables** (see `.env.example`):
 
 ```env
 MIDTRANS_SERVER_KEY=
 MIDTRANS_CLIENT_KEY=
+MIDTRANS_SIGNATURE_KEY=
 MIDTRANS_IS_PRODUCTION=false
 ```
 
-`MIDTRANS_IS_PRODUCTION` **must** be `false`. The server refuses to run if production mode is enabled.
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `MIDTRANS_SERVER_KEY` | Yes | Authorizes Core API calls (server only). |
+| `MIDTRANS_CLIENT_KEY` | Recommended | Not exposed to the browser in this app; kept for SDK init parity. |
+| `MIDTRANS_SIGNATURE_KEY` | Recommended | **Signature Secret Key** for webhook verification ([Access Keys](https://docs.midtrans.com/docs/access-keys)). Found under **Settings → Access Keys → Sandbox**. If unset, webhooks are verified with the server key only (legacy). |
+| `MIDTRANS_IS_PRODUCTION` | Yes | **Must** be `false`. The server refuses to run otherwise. |
+
+Never commit `.env` or expose server/signature keys to the frontend.
 
 ### Run locally
 
@@ -72,6 +80,7 @@ This creates one QRIS charge and prints the QR URL. Finish payment in the [QRIS 
 
    - `MIDTRANS_SERVER_KEY`
    - `MIDTRANS_CLIENT_KEY`
+   - `MIDTRANS_SIGNATURE_KEY` (Signature Secret Key, Sandbox)
    - `MIDTRANS_IS_PRODUCTION` = `false`
 
 6. In [Midtrans Dashboard](https://dashboard.midtrans.com/) → **Settings → Configuration → Payment Notification URL**, set:
@@ -111,7 +120,7 @@ Documentation consulted during implementation:
 | Sandbox base URL `https://api.sandbox.midtrans.com/v2/charge` | [Sandbox testing](https://docs.midtrans.com/reference/testing-bi-snap-on-sandbox-environment) |
 | Get Status `GET /v2/{order_id}/status` | [Get Status](https://docs.midtrans.com/docs/get-status-api-requests) |
 | `transaction_status` values | [Transaction status](https://docs.midtrans.com/reference/transaction-status) |
-| Webhook `signature_key` = `SHA512(order_id+status_code+gross_amount+ServerKey)` | [HTTP Notification](https://docs.midtrans.com/docs/https-notification-webhooks) |
+| Webhook `signature_key` = `SHA512(order_id+status_code+gross_amount+SignatureSecretKey)` | [Access Keys](https://docs.midtrans.com/docs/access-keys), [HTTP Notification](https://docs.midtrans.com/docs/https-notification-webhooks) |
 | SDK `transaction.notification()` | [midtrans-client README](https://www.npmjs.com/package/midtrans-client) |
 
 **Charge body used:**
@@ -130,7 +139,7 @@ Documentation consulted during implementation:
 
 The webhook handler:
 
-1. Rejects the notification with HTTP `401` unless `signature_key` equals `SHA512(order_id+status_code+gross_amount+ServerKey)`. Only then does it call `transaction.notification()` to re-fetch status from Midtrans.
+1. Rejects the notification with HTTP `401` unless `signature_key` matches `SHA512(order_id+status_code+gross_amount+key)` using `MIDTRANS_SIGNATURE_KEY` when set, or `MIDTRANS_SERVER_KEY` for backward compatibility. Only then does it re-fetch status from Midtrans (Get Status). Structured logs record `signature_matched_key` as `signature_key` or `server_key` (never the secret).
 2. Returns HTTP `200` after successful verification (per Midtrans guidance).
 3. Does **not** persist orders server-side. **Midtrans Get Status** is the source of truth; the UI polls `/api/payment-status/:orderId`.
 
