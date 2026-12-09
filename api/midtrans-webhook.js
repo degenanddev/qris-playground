@@ -17,8 +17,21 @@ export default async function handler(req, res) {
     const core = createCoreApi();
     const transaction = createTransactionApi(core);
 
+    // The SDK's notification() looks up by transaction_id; fall back to order_id
+    // (Midtrans' Get Status accepts either) when it is absent.
     const result = await handleMidtransWebhook(body, serverKey, (notification) =>
-      transaction.notification(notification),
+      transaction.status(notification.transaction_id || notification.order_id),
+    );
+
+    console.log(
+      JSON.stringify({
+        event: 'midtrans_webhook',
+        order_id: result.order_id ?? body?.order_id,
+        accepted: result.ok,
+        http_status: result.status,
+        transaction_status: result.transaction_status,
+        duplicate: result.duplicate,
+      }),
     );
 
     if (!result.ok) {
@@ -30,6 +43,7 @@ export default async function handler(req, res) {
       order_id: result.order_id,
       transaction_status: result.transaction_status,
       normalized_status: result.normalized_status,
+      duplicate: result.duplicate,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Webhook processing failed';

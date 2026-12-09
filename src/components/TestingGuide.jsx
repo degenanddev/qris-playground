@@ -1,7 +1,7 @@
 import { ChevronDown, ExternalLink, Shield } from 'lucide-react';
 import { useState } from 'react';
 
-const SIMULATOR_URL = 'https://simulator.sandbox.midtrans.com/openapi/qris/index';
+const SIMULATOR_URL = 'https://simulator.sandbox.midtrans.com/v2/qris/index';
 
 export default function TestingGuide() {
   const [open, setOpen] = useState(false);

@@ -60,7 +60,7 @@ After `.env` has valid sandbox keys:
 npm run smoke
 ```
 
-This creates one QRIS charge and prints the QR URL. Finish payment in the [QRIS sandbox simulator](https://simulator.sandbox.midtrans.com/openapi/qris/index).
+This creates one QRIS charge and prints the QR URL. Finish payment in the [QRIS sandbox simulator](https://simulator.sandbox.midtrans.com/v2/qris/index).
 
 ## Deploy on Vercel
 
@@ -93,7 +93,7 @@ This creates one QRIS charge and prints the QR URL. Finish payment in the [QRIS 
 ## Sandbox testing flow
 
 1. Generate a QRIS in the UI.
-2. Open [QRIS Open API Simulator](https://simulator.sandbox.midtrans.com/openapi/qris/index).
+2. Open [QRIS Open API Simulator](https://simulator.sandbox.midtrans.com/v2/qris/index).
 3. Paste the **QR code image URL** from the payment screen (or expand “QR image URL”).
 4. Complete payment in the simulator (GoPay or another test issuer).
 5. Midtrans notifies `/api/midtrans-webhook`; the UI also polls until status is **Paid**.
@@ -130,11 +130,11 @@ Documentation consulted during implementation:
 
 The webhook handler:
 
-1. Verifies `signature_key` when present, and **always** calls `transaction.notification()` to re-fetch status from Midtrans.
+1. Rejects the notification with HTTP `401` unless `signature_key` equals `SHA512(order_id+status_code+gross_amount+ServerKey)`. Only then does it call `transaction.notification()` to re-fetch status from Midtrans.
 2. Returns HTTP `200` after successful verification (per Midtrans guidance).
 3. Does **not** persist orders server-side. **Midtrans Get Status** is the source of truth; the UI polls `/api/payment-status/:orderId`.
 
-Duplicate `settlement` webhooks are safe because there are no server-side fulfillment side effects. Without a datastore, the handler cannot dedupe webhooks for future features (email, inventory)—only acknowledge them.
+Duplicate `settlement` webhooks are safe because there are no server-side fulfillment side effects. The response includes a best-effort `duplicate: true/false` flag backed by an in-memory set per warm serverless instance (informational only). Without a datastore, the handler cannot reliably dedupe webhooks for future features (email, inventory).
 
 ## Known limits
 

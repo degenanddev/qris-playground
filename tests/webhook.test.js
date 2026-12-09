@@ -50,16 +50,50 @@ describe('handleMidtransWebhook', () => {
     expect(r.status).toBe(401);
   });
 
-  it('accepts when SDK notification succeeds even if signature missing', async () => {
+  it('rejects a missing signature without calling Midtrans', async () => {
     const notification = { order_id: 'o-3', status_code: '201', gross_amount: '5000.00' };
+    const fetchVerifiedStatus = vi.fn();
 
+    const r = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    expect(r.ok).toBe(false);
+    expect(r.status).toBe(401);
+    expect(fetchVerifiedStatus).not.toHaveBeenCalled();
+  });
+
+  it('rejects a bad signature even when the order exists in Midtrans', async () => {
+    const notification = {
+      order_id: 'o-4',
+      status_code: '200',
+      gross_amount: '5000.00',
+      signature_key: 'deadbeef',
+    };
     const fetchVerifiedStatus = vi.fn().mockResolvedValue({
-      order_id: 'o-3',
-      transaction_status: 'pending',
+      order_id: 'o-4',
+      transaction_status: 'settlement',
     });
 
     const r = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
-    expect(r.ok).toBe(true);
-    expect(r.normalized_status).toBe('pending');
+    expect(r.ok).toBe(false);
+    expect(r.status).toBe(401);
+    expect(fetchVerifiedStatus).not.toHaveBeenCalled();
+  });
+
+  it('flags a repeated signed notification as duplicate', async () => {
+    const notification = {
+      order_id: 'o-dup',
+      status_code: '200',
+      gross_amount: '5000.00',
+    };
+    notification.signature_key = sign(notification);
+    const fetchVerifiedStatus = vi.fn().mockResolvedValue({
+      order_id: 'o-dup',
+      transaction_status: 'settlement',
+    });
+
+    const r1 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    const r2 = await handleMidtransWebhook(notification, KEY, fetchVerifiedStatus);
+    expect(r1.duplicate).toBe(false);
+    expect(r2.duplicate).toBe(true);
+    expect(r2.ok).toBe(true);
   });
 });
